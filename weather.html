@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Weather App</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap');
+
+        body {
+            margin: 0;
+            font-family: 'Poppins', sans-serif;
+            background: linear-gradient(135deg, #2980b9, #8e44ad);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            color: #fff;
+        }
+
+        .weather-box {
+            width: 340px;
+            padding: 30px;
+            background: rgba(255, 255, 255, 0.15);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            text-align: center;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+        }
+
+        .weather-box h1 {
+            margin-bottom: 20px;
+            font-size: 1.8rem;
+            font-weight: 600;
+        }
+
+        input[type="text"] {
+            width: 80%;
+            padding: 10px 12px;
+            border: none;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            font-size: 1rem;
+        }
+
+        button {
+            padding: 10px 15px;
+            border: none;
+            border-radius: 8px;
+            background: #3498db;
+            color: white;
+            font-size: 1rem;
+            cursor: pointer;
+            font-weight: 600;
+        }
+
+        button:hover {
+            background: #2980b9;
+        }
+
+        .temp, .city-name {
+            margin-top: 15px;
+            font-size: 2rem;
+            font-weight: 500;
+        }
+
+        .error {
+            font-size: 1rem;
+            color: #ff7575;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="weather-box">
+    <h1>Weather Forecast</h1>
+    <input type="text" id="cityInput" placeholder="Enter City (e.g., Paris)" />
+    <button onclick="getWeather()">Get Weather</button>
+
+    <div class="city-name" id="cityName"></div>
+    <div class="temp" id="temp"></div>
+    <div class="error" id="error"></div>
+</div>
+
+<script>
+// SECURITY: Global variables for Rate Limiting
+let lastRequestTime = 0;
+const COOLDOWN_MS = 3000; 
+
+async function getWeather() {
+    const rawCity = document.getElementById("cityInput").value.trim();
+    const cityNameEl = document.getElementById("cityName");
+    const tempEl = document.getElementById("temp");
+    const errorEl = document.getElementById("error");
+
+    // Clear UI safely
+    cityNameEl.textContent = "";
+    tempEl.textContent = "";
+    errorEl.textContent = "";
+
+    // 1. Rate Limiting Check
+    const now = Date.now();
+    if (now - lastRequestTime < COOLDOWN_MS) {
+        errorEl.textContent = "Please wait a moment between searches.";
+        return;
+    }
+    lastRequestTime = now;
+
+    // 2. Input Sanitization: Remove symbols like & = < >
+    const city = rawCity.replace(/[^a-zA-Z\s\-]/g, "");
+    if (city !== rawCity) {
+        errorEl.textContent = "Invalid characters detected and removed.";
+    }
+
+    if (!city) {
+        errorEl.textContent = "Please enter a valid city name.";
+        return;
+    }
+
+    try {
+        // 3. Geocoding with Encoded Parameters
+        const geoURL = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1`;
+        const geoResponse = await fetch(geoURL);
+        
+        if (!geoResponse.ok) throw new Error("Secure connection failed.");
+        
+        const geoData = await geoResponse.json();
+
+        if (!geoData.results || geoData.results.length === 0) {
+            errorEl.textContent = "City not found!";
+            return;
+        }
+
+        const { latitude, longitude, name, country } = geoData.results[0];
+
+        // 4. Output Data Mapping
+        cityNameEl.textContent = `${name}, ${country}`;
+
+        // 5. Fetch weather with Type Checking
+        const weatherURL = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m&timezone=auto`;
+        const weatherResponse = await fetch(weatherURL);
+        const weatherData = await weatherResponse.json();
+
+        if (weatherData && weatherData.current) {
+            const temp = weatherData.current.temperature_2m;
+            // Validate that we received a number
+            if (typeof temp === 'number') {
+                tempEl.textContent = `${temp.toFixed(1)} °C`;
+            } else {
+                throw new Error("Data Corruption Detected");
+            }
+        }
+
+    } catch (err) {
+        // 6. Secure Error Masking
+        errorEl.textContent = "Connection insecure or failed.";
+        console.error("System Security Log:", err);
+    }
+}
+</script>
+
+</body>
+</html>
